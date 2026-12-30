@@ -64,24 +64,29 @@ docker run --rm --gpus all \
 ## 5. Start an image prediction API
 
 The Flask API accepts an uploaded image at `POST /predict`. Train first so that
-`vit_cifar10.pth` exists in the repository root, then start the Docker API:
+`vit_cifar10.pth` exists in the repository root.
+
+**Terminal 1:** start the Docker API and leave this terminal open. The script
+builds the image, checks GPU access, and runs the container in the foreground:
 
 ```bash
 bash python_docker/run_api.sh
 ```
 
-Gunicorn serves the API on port 8000. Check that it loaded the model with:
+When Gunicorn reports that it is listening on port 8000, open **Terminal 2**.
+Check that the model loaded:
 
 ```bash
 curl http://localhost:8000/health
 ```
 
-Send an image as multipart form data (replace the example path with a local
-image file):
+Send an image from the host as multipart form data. The path after `@` must be
+a file that exists on Ubuntu. From the repository root, this project image can
+be used as an example:
 
 ```bash
 curl -X POST http://localhost:8000/predict \
-  -F "file=@/path/to/image.jpg"
+  -F "file=@images/vit.gif"
 ```
 
 Example JSON response:
@@ -99,7 +104,7 @@ CIFAR-10 training statistics, and passed to the ViT. Set `PORT` to expose the
 API on another host port, for example `PORT=8080 bash python_docker/run_api.sh`.
 The launcher checks CUDA inside the container and exits if the GPU is
 unavailable; the API also requires CUDA in this Docker workflow. Press Ctrl+C
-to stop the container.
+in Terminal 1 to stop the container.
 
 ### Handle concurrent requests
 

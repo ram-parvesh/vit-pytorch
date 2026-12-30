@@ -155,19 +155,20 @@ docker run --rm --gpus all -v "$PWD:/workspace" -w /workspace \
 Train first so `vit_cifar10.pth` exists, then start the API:
 
 ```bash
-# Build the API image, verify its GPU access, and serve port 8000.
+# Run this in Terminal 1 and leave it open; it builds the image and serves port 8000.
 bash python_docker/run_api.sh
 ```
 
-Use a second terminal for health checks, image uploads, and round-trip timing:
+When the API reports that it is listening on port 8000, open Terminal 2 for
+health checks, image uploads, and round-trip timing:
 
 ```bash
 # Check API readiness and the device selected by PyTorch.
 curl http://localhost:8000/health
 
-# Upload an image from the host; replace this with an existing local image path.
+# Upload an existing image from the host; this example is in the repository.
 curl -X POST http://localhost:8000/predict \
-  -F "file=@/absolute/path/to/image.jpg"
+  -F "file=@images/vit.gif"
 
 # Measure complete client upload/inference/response round-trip time.
 bash python_docker/measure_inference.sh /absolute/path/to/image.jpg
