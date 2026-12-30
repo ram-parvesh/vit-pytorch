@@ -1,0 +1,95 @@
+services:
+  # API replica pinned to host GPU 0.
+  api0:
+    image: vit-python:2.4.1-cu121
+    build:
+      context: ..
+      dockerfile: python_docker/Dockerfile
+    command:
+      - -m
+      - gunicorn.app.wsgiapp
+      - --bind
+      - 0.0.0.0:8000
+      - --workers
+      - "1"
+      - --threads
+      - "4"
+      - --worker-class
+      - gthread
+      - api:app
+    working_dir: /workspace
+    volumes:
+      # Share the Python source and trained checkpoint from the repository.
+      - ..:/workspace:ro
+    environment:
+      REQUIRE_CUDA: "1"
+      MAX_MODEL_WAIT_SECONDS: "5"
+    expose:
+      - "8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    healthcheck:
+      # Wait until Flask has loaded its model and /health responds.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # API replica pinned to host GPU 1.
+  api1:
+    image: vit-python:2.4.1-cu121
+    build:
+      context: ..
+      dockerfile: python_docker/Dockerfile
+    command:
+      - -m
+      - gunicorn.app.wsgiapp
+      - --bind
+      - 0.0.0.0:8000
+      - --workers
+      - "1"
+      - --threads
+      - "4"
+      - --worker-class
+      - gthread
+      - api:app
+    working_dir: /workspace
+    volumes:
+      # Share the same read-only source and checkpoint with this replica.
+      - ..:/workspace:ro
+    environment:
+      REQUIRE_CUDA: "1"
+      MAX_MODEL_WAIT_SECONDS: "5"
+    expose:
+      - "8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+    healthcheck:
+      # Nginx waits for both model replicas to pass this health check.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Public entry point that balances requests across healthy API replicas.
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8000:80"
+    volumes:
+      - ./nginx.loadbalance.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api0:
+        condition: service_healthy
+      api1:
+        condition: service_healthy
