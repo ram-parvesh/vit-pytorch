@@ -1,0 +1,6 @@
+build/
+build-gcc10/
+data/
+*.pt
+*.pth
+__pycache__/

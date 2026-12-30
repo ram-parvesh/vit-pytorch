@@ -1,9 +1,22 @@
- data/
- images/
-__pycache__/
-# .gitignore
+# Dataset folders, including CIFAR-10 downloads and converted records.
+data/
+
+# Model weights and training checkpoints.
+*.pth
+*.pt
 *.ckpt
+
+# Generated datasets, serialized training files, and exports.
 *.pkl
-samples
+*.onnx
+*.safetensors
+
+# Build output and Python cache files.
+cppcode/build/
+cppcode/build-*/
+__pycache__/
 .ipynb_checkpoints/
+
+# Other generated project output.
+samples
 runs/

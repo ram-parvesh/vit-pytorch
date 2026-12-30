@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cifar10-vit-api
+  labels:
+    app: cifar10-vit-api
+spec:
+  # Start with one model-serving pod; scale up only when GPU capacity allows.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cifar10-vit-api
+  template:
+    metadata:
+      labels:
+        app: cifar10-vit-api
+    spec:
+      containers:
+        - name: api
+          # This image is built locally and loaded into Minikube in the README.
+          image: vit-inference:local
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            # api.py exits instead of silently using CPU when no GPU is attached.
+            - name: REQUIRE_CUDA
+              value: "1"
+          resources:
+            limits:
+              # Request one NVIDIA GPU from the Kubernetes device plugin.
+              nvidia.com/gpu: 1
+              cpu: "2"
+              memory: 4Gi
+          readinessProbe:
+            # Mark the pod ready after the model and API can answer health checks.
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            # Restart the container if the API stops responding.
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cifar10-vit-api
+spec:
+  # Keep the service inside the cluster; use kubectl port-forward for local access.
+  type: ClusterIP
+  # Kubernetes balances connections among ready pods carrying this label.
+  selector:
+    app: cifar10-vit-api
+  ports:
+    - name: http
+      # Port clients use on the Service.
+      port: 8000
+      # Forward traffic to the container's named HTTP port above.
+      targetPort: http
