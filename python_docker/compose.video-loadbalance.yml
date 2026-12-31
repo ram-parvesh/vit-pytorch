@@ -1,0 +1,96 @@
+services:
+  # ViT3D inference replica pinned to host GPU 0.
+  video_api0:
+    image: vit-python:2.4.1-cu121
+    build:
+      context: ..
+      dockerfile: python_docker/Dockerfile
+    command:
+      - -m
+      - gunicorn.app.wsgiapp
+      - --bind
+      - 0.0.0.0:8000
+      - --workers
+      - "1"
+      - --threads
+      - "4"
+      - --worker-class
+      - gthread
+      - vit_3d.video_api:app
+    working_dir: /workspace
+    volumes:
+      # Read the ViT3D inference code and trained checkpoint from the host.
+      - ..:/workspace:ro
+    environment:
+      REQUIRE_CUDA: "1"
+      VIT3D_CHECKPOINT: /workspace/vit_3d/checkpoints/ucf101_vit3d.pt
+      MAX_MODEL_WAIT_SECONDS: "15"
+      MAX_UPLOAD_MB: "256"
+    expose:
+      - "8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ViT3D inference replica pinned to host GPU 1.
+  video_api1:
+    image: vit-python:2.4.1-cu121
+    build:
+      context: ..
+      dockerfile: python_docker/Dockerfile
+    command:
+      - -m
+      - gunicorn.app.wsgiapp
+      - --bind
+      - 0.0.0.0:8000
+      - --workers
+      - "1"
+      - --threads
+      - "4"
+      - --worker-class
+      - gthread
+      - vit_3d.video_api:app
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace:ro
+    environment:
+      REQUIRE_CUDA: "1"
+      VIT3D_CHECKPOINT: /workspace/vit_3d/checkpoints/ucf101_vit3d.pt
+      MAX_MODEL_WAIT_SECONDS: "15"
+      MAX_UPLOAD_MB: "256"
+    expose:
+      - "8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Public HTTP endpoint that balances requests across the healthy video APIs.
+  nginx_video:
+    image: nginx:1.27-alpine
+    ports:
+      - "8000:80"
+    volumes:
+      - ./nginx.video.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      video_api0:
+        condition: service_healthy
+      video_api1:
+        condition: service_healthy

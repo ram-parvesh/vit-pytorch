@@ -124,51 +124,16 @@ model. For sustained traffic, scale with Kubernetes only when there are enough
 GPU resources: each replica loads its own model and the Kubernetes deployment
 requests one GPU per pod.
 
-### Load balance multiple Docker API containers
+### Nginx load balancing
 
-For Docker Compose load balancing, this project includes an Nginx proxy and two
-API replicas. This example requires **two NVIDIA GPUs**: `api0` is pinned to GPU
-0 and `api1` to GPU 1. Each replica loads its own model. Stop the single API
-started with `run_api.sh` first so port 8000 is free.
+For the two-replica Nginx setup, prerequisites, start/stop commands, request
+examples, and troubleshooting, see [NGINX_LOAD_BALANCER.md](NGINX_LOAD_BALANCER.md).
+It requires two NVIDIA GPUs, with one API replica assigned to each GPU.
 
-```bash
-# Build and start the two GPU-pinned API containers and the Nginx load balancer.
-docker compose -f python_docker/compose.loadbalance.yml up --build -d
-
-# Check that both model replicas and the proxy are running.
-docker compose -f python_docker/compose.loadbalance.yml ps
-
-# Query the load-balanced endpoint.
-curl http://localhost:8000/health
-```
-
-Use `app.py` to send multiple image requests concurrently through Nginx. It
-uses the host Python `requests` package; install it if it is not already
-available:
-
-```bash
-# Install the HTTP client dependency in the active host Python environment.
-python -m pip install requests==2.32.3
-
-# Send ten concurrent uploads through the load balancer.
-python python_docker/app.py images/vit.gif --count 10 --workers 10
-```
-
-Nginx uses `least_conn` to route to the backend with fewer active requests.
-Each API replica still serializes its GPU model calls and returns HTTP `503`
-if its model queue is busy for more than five seconds. View logs or stop the
-stack with:
-
-```bash
-# Follow logs from the proxy and both model replicas.
-docker compose -f python_docker/compose.loadbalance.yml logs -f
-
-# Stop and remove the load-balanced stack.
-docker compose -f python_docker/compose.loadbalance.yml down
-```
-
-With one GPU, use the single-container `run_api.sh` setup above. Multiple
-containers on one GPU each load another model copy and can exhaust VRAM.
+For ViT3D video classification behind its own Nginx stack, see
+[vit_3d/INFERENCE_API.md](../vit_3d/INFERENCE_API.md). Train and test the ViT3D
+checkpoint in the host Conda environment; that Docker Compose stack runs
+inference only.
 
 To measure end-to-end time for one image upload and response, use another
 terminal while the API is running:

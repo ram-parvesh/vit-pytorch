@@ -1,0 +1,18 @@
+# Python 3.8+ environment dependencies for this repository.
+# PyTorch 2.4.1 and torchvision 0.19.1 are a compatible pair.
+torch==2.4.1
+torchvision==0.19.1
+numpy==1.24.4
+
+# Training helpers and 3D ViT video decoding.
+accelerate==1.0.1
+einops==0.8.1
+av==12.3.0
+tensorboard==2.14.1
+six==1.16.0
+
+# Existing Flask inference API and request tools.
+Flask==3.0.3
+Werkzeug==3.0.6
+gunicorn==23.0.0
+requests==2.32.3
