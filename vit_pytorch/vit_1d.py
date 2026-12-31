@@ -18,7 +18,7 @@ class FeedForward(nn.Module):
             nn.Linear(dim, hidden_dim),
             nn.GELU(),
             nn.Dropout(dropout),
-            nn.Linear(hidden_dim,hidden_dim),
+            nn.Linear(hidden_dim, dim),
             nn.Dropout(dropout)
         )
 
@@ -29,13 +29,13 @@ class Attention(nn.Module):
     def __init__(self, dim, heads = 8, dim_head = 64, dropout = 0. ):
         super().__init__()
         inner_dim = dim_head * heads
-        project_out = not(heads ==1 and dim_head == heads)
+        project_out = not(heads ==1 and dim_head == dim)
 
         self.heads = heads
         self.scale = dim_head **-0.5
 
         self.attend = nn.Softmax(dim =-1)
-        self.dropout = dropout
+        self.dropout = nn.Dropout(dropout)
 
         self.to_qkv = nn.Linear(dim, inner_dim*3 ,bias=False)
 
@@ -60,21 +60,73 @@ class Attention(nn.Module):
 
 
 class Transformer(nn.Module):
-    def __init__(self, dim, depth, heads, dim_head, mpl_dim, dropout=0.):
+    def __init__(self, dim, depth, heads, dim_head, mlp_dim, dropout=0.):
         super().__init__()
         self.layers = nn.ModuleList([])
 
         for _ in range(depth):
             self.layers.append(nn.ModuleList([
                 PreNorm(dim,Attention(dim , heads=heads, dim_head=dim_head, dropout=dropout)),
-                PreNorm(dim ,FeedForward(dim, mpl_dim,dropout=dropout))
+                PreNorm(dim ,FeedForward(dim, mlp_dim,dropout=dropout))
             ]))
 
-        def forward(self,x):
-            for attn ,ff in self.layers:
-                x = attn(x) + x
-                x = ff(x) + x
-            return x
+    def forward(self,x):
+        for attn ,ff in self.layers:
+            x = attn(x) + x
+            x = ff(x) + x
+        return x
 
 
-        
+class ViT(nn.Module):
+    def __init__(self, *, seq_len,patch_size, num_classes, dim, depth, heads, mlp_dim, channels=3, dim_head = 64, dropout=0., emb_dropout=0.):
+        super().__init__()
+        assert (seq_len % patch_size) == 0, 'sequence length must be divisible by patch size'
+        num_patches = seq_len //patch_size
+        patch_dim = channels * patch_size
+
+        self.to_patch_embedding = nn.Sequential(
+            Rearrange('b c (n p)-> b n (p c)',p = patch_size),
+            nn.LayerNorm(patch_dim),
+            nn.Linear(patch_dim,dim),
+            nn.LayerNorm(dim),
+        )
+
+        self.pos_embedding = nn.Parameter(torch.randn(1, num_patches + 1, dim))
+        self.cls_token = nn.Parameter(torch.randn(dim))
+        self.dropout = nn.Dropout(emb_dropout)
+
+        self.transformer = Transformer(dim, depth, heads, dim_head, mlp_dim, dropout)
+
+        self.mlp_head = nn.Sequential(
+            nn.LayerNorm(dim),
+            nn.Linear(dim, num_classes)
+        )
+
+    def forward(self, series):
+        x = self.to_patch_embedding(series)
+        b, n , _ = x.shape
+        cls_tokens = repeat(self.cls_token, 'd -> b d',b = b)
+
+        x, ps = pack([cls_tokens, x], 'b * d')
+        x += self.pos_embedding[:, :(n+1)]
+        x = self.dropout(x)
+
+        x = self.transformer(x)
+        cls_tokens, _ = unpack(x,ps,'b * d')
+
+        return self.mlp_head(cls_tokens)
+
+if __name__ == '__main__':
+    v = ViT(seq_len=256,
+            patch_size=16,
+            num_classes=1000,
+            dim=1024,
+            depth=6,
+            heads=8,
+            mlp_dim=2048,
+            dropout=0.1,
+            emb_dropout=0.1
+            )
+    time_series = torch.randn(4,3,256)
+    logits = v(time_series) #(4,1000)
+    
